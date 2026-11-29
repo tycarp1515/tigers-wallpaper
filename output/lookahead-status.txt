@@ -1,7 +1,7 @@
 date 2026-11-28  (feeds as of this render)
 DET-NFL   ok       17 games  8-3  next Sun 12/06 01:00PM @ ATL
 MIN-NFL   ok       17 games  7-3  next Sun 11/29 01:00PM vs ATL
-MICH-CFB  ok       12 games  6-5 (3-5)  next Sat 11/28 12:00PM @ OHIO STATE
+MICH-CFB  ok       12 games  6-6 (3-6)
 MINN-CFB  ok       12 games  6-6 (4-5)
 WMU-CFB   ok       12 games  8-4 (6-2)
 DET-NHL   ok       84 games  10-12-3  next Sat 11/28 07:00PM vs NSH
