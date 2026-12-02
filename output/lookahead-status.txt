@@ -1,12 +1,12 @@
-date 2026-12-01  (feeds as of this render)
+date 2026-12-02  (feeds as of this render)
 DET-NFL   ok       17 games  8-3  next Sun 12/06 01:00PM @ ATL
 MIN-NFL   ok       17 games  8-3  next Sun 12/06 04:25PM vs CAR
 MICH-CFB  ok       12 games  6-6 (3-6)
 MINN-CFB  ok       12 games  6-6 (4-5)
 WMU-CFB   ok       12 games  8-4 (6-2)
-DET-NHL   ok       84 games  10-13-3  next Tue 12/01 07:00PM vs CGY
-MIN-NHL   ok       84 games  18-5-6  next Tue 12/01 10:00PM @ ANA
+DET-NHL   ok       84 games  10-14-3  next Thu 12/03 07:00PM vs COL
+MIN-NHL   ok       84 games  19-5-6  next Thu 12/03 10:00PM @ LAK
 MICH-HKY  ok       34 games  13-2-0  next Fri 12/04 08:30PM vs WISC raw=2026-12-05T01:30Z
 WMU-HKY   ok       33 games  8-4-1  next Fri 12/04 07:00PM vs M-OH raw=2026-12-05T00:00Z
 DET-NBA   ok       81 games  13-7  next Wed 12/02 07:00PM vs MEM raw=2026-12-03T00:00Z
-MIN-NBA   ok       82 games  15-6  next Tue 12/01 11:00PM @ POR raw=2026-12-02T04:00Z
+MIN-NBA   ok       82 games  16-6  next Wed 12/02 10:30PM @ LAC raw=2026-12-03T03:30Z
