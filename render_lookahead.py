@@ -487,6 +487,8 @@ def fetch_ahl(t, today):
         if txt.startswith("(") and txt.endswith(")"):
             txt = txt[1:-1]
         blob = json.loads(txt)
+        global AHL_DEBUG
+        AHL_DEBUG = json.dumps(blob)[:6000]
         for grp in (blob if isinstance(blob, list) else [blob]):
             for sec in grp.get("sections", []):
                 rows_ = [x.get("row", x) for x in sec.get("data", [])]
@@ -1043,6 +1045,9 @@ def main():
     if not mock:
         with open(os.path.join(OUTDIR, "lookahead-status.txt"), "w") as fh:
             fh.write(f"date {today}  (feeds as of this render)\n" + "\n".join(status) + "\n")
+        if globals().get("AHL_DEBUG"):
+            with open(os.path.join(OUTDIR, "ahl-debug.json"), "w") as fh:
+                fh.write(AHL_DEBUG)
     print("->", out)
 
 
