@@ -47,7 +47,8 @@ X0, X1 = 58, 1232
 
 WHITE = (255, 255, 255)
 DIM   = (165, 165, 172)
-PANEL = (20, 22, 30)          # what sits behind logos (for the dark-logo halo test)
+ICE = (110, 225, 235)         # accent: today, standings
+PANEL = (24, 44, 52)          # what sits behind logos (for the dark-logo halo test)
 GOLD  = (242, 193, 78)
 WINC  = (120, 222, 150)
 LOSSC = (240, 125, 112)
@@ -710,7 +711,7 @@ def team_wash(layer, box, color, radius=24):
 def make_background():
     """Team-neutral night backdrop: deep navy fade, two cool light pools, faint
     stadium-light streaks, pinstripes and grain. Generated, so nothing to license."""
-    top, bot = (16, 18, 26), (6, 7, 10)         # deep ink to near-black
+    top, bot = (18, 38, 46), (6, 13, 17)        # deep ice blue to near-black
     grad = Image.linear_gradient("L").resize((W, H))
     img = Image.composite(Image.new("RGB", (W, H), bot), Image.new("RGB", (W, H), top), grad).convert("RGBA")
 
@@ -725,7 +726,7 @@ def make_background():
         layer.putalpha(mask)
         return layer
 
-    img = Image.alpha_composite(img, glow(W // 2, 280, 1100, 900, (60, 64, 90), 60))
+    img = Image.alpha_composite(img, glow(W // 2, 250, 1150, 900, (60, 140, 160), 60))
 
     # stadium-light streaks fanning down from the top-left corner
     rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -837,9 +838,9 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     we = ws + dt.timedelta(days=6)
 
     # ---- sizing: football cards are fixed and compact; the nightly grid gets the rest
-    HDR, SEC, FOOT = 96, 40, 58
+    HDR, SEC, FOOT = 150, 40, 58
     card_gap = 12
-    day_h, row_gap = 96, 14
+    day_h, row_gap = 0, 16
     avail = band_bot - band_top
     if not cards:
         SEC = 0
@@ -857,7 +858,11 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     else:
         a, b = grid_window(today)
         title = f"{MON[a.month]} {a.day} – " + (f"{b.day}" if b.month == a.month else f"{MON[b.month]} {b.day}")
-    text_at(d, W // 2, y, title, font(BIG, 64), (235, 238, 244, 255), "c")
+    if cards:
+        text_at(d, W // 2, y, title, font(BIG, 64), (235, 238, 244, 255), "c")
+    else:
+        text_at(d, W // 2, y, "THIS WEEK", font(BIG, 64), (236, 246, 248, 255), "c")
+        text_at(d, W // 2, y + 76, f"{DOW[today.weekday()]} · {MON[today.month]} {today.day}", font(MONO, 24), ICE + (255,), "c")
     y += HDR
 
     # ---- football cards (compact)
@@ -921,65 +926,62 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
             text_at(d, rx, cy0 + 10, "SEASON OVER", f_when, DIM + (255,), "r")
         y += h + card_gap
 
-    # ---- nightly grid: design C (team-colour rows, no boxes around games)
+    # ---- design B: one row per team, a chip for each game (last result + what's next)
     if rows:
         y += SEC - card_gap
-        label_w = 330
-        cw = (X1 - X0 - label_w) / 7
         gs, ge = grid_window(today)
-        ti = (today - gs).days
-        f_dow, f_day = font(MONO, 22), font(BIG, 48)
-        for i in range(7):
-            dd = gs + dt.timedelta(days=i)
-            cx = X0 + label_w + i * cw + cw / 2
-            text_at(d, cx, y + 4, DOW[dd.weekday()], f_dow, (GOLD if i == ti else (150, 155, 170)) + (255,), "c")
-            text_at(d, cx, y + 34, str(dd.day), f_day, (GOLD if i == ti else (240, 242, 246)) + (255,), "c")
-        y += day_h
-
-        f_rec, f_std, f_at = font(MONOR, 24), font(MONOR, 20), font(MONO, 20)
+        label_w, cg = 340, 12
+        cx0 = X0 + label_w
+        chip_w = (X1 - 14 - cx0 - 3 * cg) / 4
+        SUB = (150, 185, 192)
         for t, info in rows:
             h = row_h
             top, bot = y, y + h
             mid = (top + bot) / 2
-            team_wash(layer, [X0, top, X1, bot], t["color"])
-            d.rounded_rectangle([X0, top, X1, bot], radius=24, outline=(255, 255, 255, 22), width=2)
+            d.rounded_rectangle([X0, top, X1, bot], radius=26, fill=(255, 255, 255, 14))
             lk, lu = info["logo"]
-            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 60, mid, 96, t["color"])
+            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 64, mid, 92, t["color"])
             name = GRID_SHORT.get(t["key"], t["name"])
-            room = label_w - 134
+            room = label_w - 140
             rec = " · ".join(v for v in (f"#{info['rank']}" if info.get("rank") else None, info.get("record")) if v)
             std = info.get("standing")
-            lines_h = 54 + 12 + 26 + (8 + 22 if std else 0)
+            lines_h = 52 + 12 + 26 + (8 + 22 if std else 0)
             ly = mid - lines_h / 2
-            text_at(d, X0 + 122, ly, name, fit_font(d, name, BIG, 54, room), (250, 250, 252, 255))
-            text_at(d, X0 + 124, ly + 66, rec, fit_font(d, rec, MONOR, 24, room), (210, 212, 220, 255))
+            text_at(d, X0 + 126, ly, name, fit_font(d, name, BIG, 52, room), (245, 250, 252, 255))
+            text_at(d, X0 + 128, ly + 64, rec, fit_font(d, rec, MONOR, 24, room), SUB + (255,))
             if std:
-                text_at(d, X0 + 124, ly + 100, std, fit_font(d, std, MONOR, 20, room), GOLD + (230,))
+                text_at(d, X0 + 128, ly + 98, std, fit_font(d, std, MONOR, 20, room), ICE + (230,))
 
-            byday = {}
-            for g in info["games"]:
-                if gs <= g["dt"].date() <= ge:
-                    byday.setdefault((g["dt"].date() - gs).days, g)
-            for i, g in byday.items():
-                cx = X0 + label_w + i * cw + cw / 2
-                if i == ti:
-                    d.rounded_rectangle([cx - cw / 2 + 6, top + 8, cx + cw / 2 - 6, bot - 8], radius=16,
-                                        outline=GOLD + (220,), width=3)
-                logo_or_badge(layer, d, g["logo_key"], g["logo_url"], g["opp"], cx, mid - 24, min(68, int(cw - 30)))
+            wk = sorted((g for g in info["games"] if gs <= g["dt"].date() <= ge), key=lambda g: g["dt"])
+            done = [g for g in wk if g["final"]]
+            show = done[-1:] + [g for g in wk if not g["final"]]
+            show = show[:4]
+            if not show:
+                text_at(d, cx0 + 16, mid - 14, "NO GAMES THIS WEEK", font(MONOR, 24), SUB + (200,))
+            for j, g in enumerate(show):
+                cx = cx0 + j * (chip_w + cg)
+                gd = g["dt"].date()
+                is_today = gd == today
+                d.rounded_rectangle([cx, top + 14, cx + chip_w, bot - 14], radius=20,
+                                    fill=(255, 255, 255, 26 if is_today else 10),
+                                    outline=(ICE + (200,)) if is_today else None, width=2)
+                lbl = "TODAY" if is_today else f"{DOW[gd.weekday()]} {gd.day}"
+                text_at(d, cx + chip_w / 2, top + 30, lbl, font(MONO, 20), (ICE if is_today else SUB) + (255,), "c")
+                logo_or_badge(layer, d, g["logo_key"], g["logo_url"], g["opp"], cx + chip_w / 2, mid + 2,
+                              min(66, int(h * 0.3)))
                 if g["final"]:
                     r, col = result(g)
                     txt, fill = f"{r} {g['us']}-{g['them']}", col
                 else:
-                    txt, fill = ("TBD" if g["tbd"] else clock(g["dt"], short=True)), (245, 246, 250)
-                text_at(d, cx, mid + 30, txt, fit_font(d, txt, MONO, 28, cw - 14), fill + (255,), "c")
-                if not g["home"]:
-                    text_at(d, cx - cw / 2 + 12, top + 14, "@", f_at, (200, 200, 210, 200))
+                    tm = "TBD" if g["tbd"] else clock(g["dt"], short=True)
+                    txt, fill = f"{'vs' if g['home'] else '@'} {tm}", (236, 246, 248)
+                text_at(d, cx + chip_w / 2, bot - 58, txt, fit_font(d, txt, MONO, 26, chip_w - 16), fill + (255,), "c")
             y += h + row_gap
         y -= row_gap
 
     # ---- footer
     stamp = f"{DOW[today.weekday()]} {today.month}/{today.day}"   # date only: a minute stamp made every run a new commit
-    foot_txt = "@ = AWAY   ·   GOLD = TODAY   ·   ALL TIMES ET   ·   " + ("SAMPLE DATA" if mock else f"UPDATED {stamp}")
+    foot_txt = "LAST RESULT + NEXT GAMES   ·   ALL TIMES ET   ·   " + ("SAMPLE DATA" if mock else f"UPDATED {stamp}")
     text_at(d, W // 2, y + 24, foot_txt, font(MONOR, 20), (255, 255, 255, 120), "c")
 
     if ZOOM_COMP > 1:
