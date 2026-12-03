@@ -107,7 +107,8 @@ def tidy_standing(text):
     if not text:
         return None
     t = str(text).replace(" in ", " ").replace(" Division", "").replace(" Conference", "")
-    return t.upper().strip()
+    t = t.upper().replace("NULL", "").strip()
+    return t if " " in t else None      # ESPN gives "1st in null" for college hockey; skip that
 
 
 def get_json(url, **params):
@@ -487,14 +488,13 @@ def fetch_ahl(t, today):
         if txt.startswith("(") and txt.endswith(")"):
             txt = txt[1:-1]
         blob = json.loads(txt)
-        global AHL_DEBUG
-        AHL_DEBUG = json.dumps(blob)[:6000]
         for grp in (blob if isinstance(blob, list) else [blob]):
             for sec in grp.get("sections", []):
                 rows_ = [x.get("row", x) for x in sec.get("data", [])]
                 for i, row in enumerate(rows_):
                     if str(row.get("team_code", "")).upper() == t["code"] or "grand rapids" in str(row.get("name", "")).lower():
-                        title = str(sec.get("title") or "").replace(" Division", "").upper()
+                        hdr = ((sec.get("headers") or {}).get("team_code") or {}).get("properties") or {}
+                        title = str(sec.get("title") or hdr.get("title") or "").replace(" Division", "").upper()
                         place = row.get("rank") or i + 1
                         standing = f"{ordinal(place)} {title}".strip()
     except Exception as e:
@@ -1045,9 +1045,6 @@ def main():
     if not mock:
         with open(os.path.join(OUTDIR, "lookahead-status.txt"), "w") as fh:
             fh.write(f"date {today}  (feeds as of this render)\n" + "\n".join(status) + "\n")
-        if globals().get("AHL_DEBUG"):
-            with open(os.path.join(OUTDIR, "ahl-debug.json"), "w") as fh:
-                fh.write(AHL_DEBUG)
     print("->", out)
 
 
