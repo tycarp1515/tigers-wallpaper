@@ -403,7 +403,7 @@ def fetch_espn_college(t, today, sport, pro=None, **params):
 
 AHL_KEY = "50c2cd9b5e18e390"          # public key the AHL's own site uses for its feed
 AHL_FEED = "https://lscluster.hockeytech.com/feed/"
-AHL_LOGO = "https://assets.leaguestat.com/ahl/logos/{}.png"
+AHL_LOGO = "https://assets.leaguestat.com/ahl/logos/{}.png"   # fallback; the feed gives team_logo_url
 
 
 def _ahl(view, **params):
@@ -432,6 +432,7 @@ def fetch_ahl(t, today):
     tid = str(me.get("id"))
     sched = _ahl("schedule", season_id=sid, team_id=tid)
     codes = {str(x.get("id")): str(x.get("code") or x.get("team_code") or "?").upper() for x in teams}
+    logos = {str(x.get("id")): x.get("team_logo_url") or AHL_LOGO.format(x.get("id")) for x in teams}
     games = []
     for g in sched:
         hid, vid = str(g.get("home_team")), str(g.get("visiting_team"))
@@ -451,18 +452,12 @@ def fetch_ahl(t, today):
         if final:
             us, them = (int(hg), int(vg)) if home else (int(vg), int(hg))
         opp = codes.get(oid) or str(g.get("visiting_team_code" if home else "home_team_code", "?")).upper()
-        games.append(game(start, home, opp, f"ahl-{oid}", AHL_LOGO.format(oid), us, them, final,
-                          ot=("OT" in status.upper() or "SO" in status.upper())))
+        games.append(game(start, home, opp, f"ahl-{oid}", logos.get(oid, AHL_LOGO.format(oid)), us, them, final,
+                          ot=str(g.get("overtime")) == "1" or str(g.get("shootout")) == "1"))
     w = sum(1 for g in games if g["final"] and g["us"] > g["them"])
     l = sum(1 for g in games if g["final"] and g["us"] < g["them"] and not g["ot"])
     otl = sum(1 for g in games if g["final"] and g["us"] < g["them"] and g["ot"])
-    try:                                    # one-time look at the raw feed, for troubleshooting
-        os.makedirs(OUTDIR, exist_ok=True)
-        with open(os.path.join(OUTDIR, "ahl-debug.json"), "w") as fh:
-            json.dump(dict(season=season, team=me, sample=sched[:2]), fh, indent=1)
-    except Exception:
-        pass
-    return dict(record=f"{w}-{l}-{otl}", rank=None, logo=(f"ahl-{tid}", AHL_LOGO.format(tid)), games=games)
+    return dict(record=f"{w}-{l}-{otl}", rank=None, logo=(f"ahl-{tid}", logos.get(tid, AHL_LOGO.format(tid))), games=games)
 
 
 FETCH = {
