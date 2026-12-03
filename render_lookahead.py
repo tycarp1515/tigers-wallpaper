@@ -46,7 +46,8 @@ ZOOM_COMP = float(os.environ.get("LOOKAHEAD_ZOOM", "1.15"))
 X0, X1 = 58, 1232
 
 WHITE = (255, 255, 255)
-DIM   = (160, 172, 190)
+DIM   = (165, 165, 172)
+PANEL = (24, 24, 27)          # solid row panels (were see-through navy)
 GOLD  = (242, 193, 78)
 WINC  = (120, 222, 150)
 LOSSC = (240, 125, 112)
@@ -59,15 +60,12 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 # ------------------------------------------------------------------ teams
 # Order here is the order on screen. kind: "card" = football card, "strip" = Mon-Sun row.
 TEAMS = [
-    dict(key="DET-NFL",  kind="card",  league="nfl",   name="LIONS",       code="DET",              color=(0, 118, 182)),
-    dict(key="MIN-NFL",  kind="card",  league="nfl",   name="VIKINGS",     code="MIN",              color=(110, 60, 175)),
-    dict(key="MICH-CFB", kind="card",  league="cfb",   name="MICHIGAN",    code="Michigan",         espn="130",  color=(255, 203, 5)),
-    dict(key="MINN-CFB", kind="card",  league="cfb",   name="MINNESOTA",   code="Minnesota",        espn="135",  color=(160, 20, 45)),
-    dict(key="WMU-CFB",  kind="card",  league="cfb",   name="W. MICHIGAN", code="Western Michigan", espn="2711", color=(181, 161, 103)),
+    # Football cards (kind="card") are off for the winter; add them back here when wanted.
     dict(key="DET-NHL",  kind="strip", league="nhl",   name="RED WINGS",   code="DET",              color=(206, 17, 38)),
     dict(key="MIN-NHL",  kind="strip", league="nhl",   name="WILD",        code="MIN",              color=(26, 120, 78)),
-    dict(key="MICH-HKY", kind="strip", league="ncaah", name="MICHIGAN",    sub="HOCKEY", espn="130",  color=(255, 203, 5)),
-    dict(key="WMU-HKY",  kind="strip", league="ncaah", name="W. MICHIGAN", sub="HOCKEY", espn="2711", color=(181, 161, 103)),
+    dict(key="GR-AHL",   kind="strip", league="ahl",   name="GRIFFINS",    code="GR",               color=(166, 25, 46)),
+    dict(key="MICH-HKY", kind="strip", league="ncaah", name="MICHIGAN",    espn="130",  color=(255, 203, 5)),
+    dict(key="WMU-HKY",  kind="strip", league="ncaah", name="W. MICHIGAN", espn="2711", color=(181, 161, 103)),
     dict(key="DET-NBA",  kind="strip", league="nba",   name="PISTONS",     code="DET", espn="8",    color=(29, 66, 186)),
     dict(key="MIN-NBA",  kind="strip", league="nba",   name="TIMBERWOLVES", code="MIN", espn="16",  color=(35, 97, 146)),
 ]
@@ -403,8 +401,72 @@ def fetch_espn_college(t, today, sport, pro=None, **params):
     return dict(record=record, rank=rank, logo=(f"ncaa-{t['espn']}", espn_logo(f"ncaa/500/{t['espn']}")), games=games)
 
 
+AHL_KEY = "50c2cd9b5e18e390"          # public key the AHL's own site uses for its feed
+AHL_FEED = "https://lscluster.hockeytech.com/feed/"
+AHL_LOGO = "https://assets.leaguestat.com/ahl/logos/{}.png"
+
+
+def _ahl(view, **params):
+    d = get_json(AHL_FEED, feed="modulekit", view=view, key=AHL_KEY, client_code="ahl",
+                 fmt="json", lang="en", **params)
+    kit = d.get("SiteKit") or d
+    for v in kit.values():                 # payload sits under a view-named key
+        if isinstance(v, list):
+            return v
+    return []
+
+
+def fetch_ahl(t, today):
+    seasons = _ahl("seasons")
+    regs = [x for x in seasons if str(x.get("career")) == "1" and str(x.get("playoff")) == "0"]
+    cur = [x for x in regs if str(x.get("start_date", "")) <= today.isoformat() <= str(x.get("end_date", "9999"))]
+    season = (cur or sorted(regs, key=lambda x: int(x.get("season_id", 0)))[-1:] or [None])[0]
+    if not season:
+        raise RuntimeError("no AHL regular season found")
+    sid = season["season_id"]
+    teams = _ahl("teamsbyseason", season_id=sid)
+    me = next((x for x in teams if str(x.get("code", "")).upper() == t["code"]
+               or "grand rapids" in str(x.get("name", "")).lower()), None)
+    if not me:
+        raise RuntimeError(f"team {t['code']} not in AHL season {sid}")
+    tid = str(me.get("id"))
+    sched = _ahl("schedule", season_id=sid, team_id=tid)
+    codes = {str(x.get("id")): str(x.get("code") or x.get("team_code") or "?").upper() for x in teams}
+    games = []
+    for g in sched:
+        hid, vid = str(g.get("home_team")), str(g.get("visiting_team"))
+        if tid not in (hid, vid):
+            continue
+        home = hid == tid
+        oid = vid if home else hid
+        iso = g.get("GameDateISO8601") or g.get("date_time_played")
+        try:
+            start = dt.datetime.fromisoformat(str(iso)).astimezone(ET)
+        except Exception:
+            start = dt.datetime.combine(dt.date.fromisoformat(g["date_played"]), dt.time(19)).replace(tzinfo=ET)
+        status = str(g.get("game_status", ""))
+        final = str(g.get("final", "")) == "1" or status.lower().startswith("final")
+        hg, vg = g.get("home_goal_count"), g.get("visiting_goal_count")
+        us = them = None
+        if final:
+            us, them = (int(hg), int(vg)) if home else (int(vg), int(hg))
+        opp = codes.get(oid) or str(g.get("visiting_team_code" if home else "home_team_code", "?")).upper()
+        games.append(game(start, home, opp, f"ahl-{oid}", AHL_LOGO.format(oid), us, them, final,
+                          ot=("OT" in status.upper() or "SO" in status.upper())))
+    w = sum(1 for g in games if g["final"] and g["us"] > g["them"])
+    l = sum(1 for g in games if g["final"] and g["us"] < g["them"] and not g["ot"])
+    otl = sum(1 for g in games if g["final"] and g["us"] < g["them"] and g["ot"])
+    try:                                    # one-time look at the raw feed, for troubleshooting
+        os.makedirs(OUTDIR, exist_ok=True)
+        with open(os.path.join(OUTDIR, "ahl-debug.json"), "w") as fh:
+            json.dump(dict(season=season, team=me, sample=sched[:2]), fh, indent=1)
+    except Exception:
+        pass
+    return dict(record=f"{w}-{l}-{otl}", rank=None, logo=(f"ahl-{tid}", AHL_LOGO.format(tid)), games=games)
+
+
 FETCH = {
-    "nfl": fetch_nfl, "cfb": fetch_cfb, "nhl": fetch_nhl, "nba": lambda t, d: fetch_nba_any(t, d),
+    "nfl": fetch_nfl, "cfb": fetch_cfb, "nhl": fetch_nhl, "ahl": fetch_ahl, "nba": lambda t, d: fetch_nba_any(t, d),
     "ncaah": lambda t, d: fetch_espn_college(t, d, "hockey/mens-college-hockey"),
     "ncaab": lambda t, d: fetch_espn_college(t, d, "basketball/mens-college-basketball"),
     "ncaaw": lambda t, d: fetch_espn_college(t, d, "basketball/womens-college-basketball"),
@@ -442,6 +504,8 @@ def mock_data(today):
         "DET-NHL":  dict(record="1-0-0", rank=None, logo=L("DET"), games=[
             G(at(1, 19), True, "MTL", 4, 2), G(at(3, 19), False, "TOR"), G(at(5, 19), True, "BOS"),
             G(at(6, 17), False, "NYR")]),
+        "GR-AHL":   dict(record="12-6-2", rank=None, logo=L("GR"), games=[
+            G(at(1, 19), True, "TEX", 3, 2), G(at(4, 19), False, "CHI"), G(at(5, 19), True, "MIL")]),
         "DET-NBA":  dict(record="0-0", rank=None, logo=L("DET"), games=[
             G(at(2, 19), True, "CHI"), G(at(4, 19, 30), False, "NYK")]),
         "MICH-HKY": dict(record="2-0-0", rank=4, logo=L("MICH"), games=[
@@ -556,7 +620,7 @@ def mean_rgb(im):
     return tuple(v / n for v in tot) if n else (255, 255, 255)
 
 
-def paste_logo(layer, im, cx, cy, box, bg=(14, 22, 38)):
+def paste_logo(layer, im, cx, cy, box, bg=PANEL):
     """Centered logo; dark marks (Vikings purple, Penn State navy) get a soft light halo."""
     lg = fit(im, box * RS)
     x, y = int(cx * RS - lg.width / 2), int(cy * RS - lg.height / 2)
@@ -573,7 +637,7 @@ def paste_logo(layer, im, cx, cy, box, bg=(14, 22, 38)):
     layer.alpha_composite(lg, (x, y))
 
 
-def badge(d, cx, cy, size, label, color=(60, 72, 92)):
+def badge(d, cx, cy, size, label, color=(62, 62, 68)):
     r = size // 2
     d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color + (255,), outline=(255, 255, 255, 70), width=2)
     f = font(MONO, max(12, int(size * (0.34 if len(label) <= 3 else 0.26))))
@@ -581,7 +645,7 @@ def badge(d, cx, cy, size, label, color=(60, 72, 92)):
     d.text((cx - w / 2 - b[0], cy - (b[3] - b[1]) / 2 - b[1]), label, font=f, fill=WHITE + (255,))
 
 
-def logo_or_badge(layer, d, key, url, label, cx, cy, box, color=(60, 72, 92)):
+def logo_or_badge(layer, d, key, url, label, cx, cy, box, color=(62, 62, 68)):
     im = get_logo(key, url)
     if im:
         paste_logo(layer, im, cx, cy, box)
@@ -593,7 +657,7 @@ def logo_or_badge(layer, d, key, url, label, cx, cy, box, color=(60, 72, 92)):
 def make_background():
     """Team-neutral night backdrop: deep navy fade, two cool light pools, faint
     stadium-light streaks, pinstripes and grain. Generated, so nothing to license."""
-    top, bot = (16, 26, 46), (4, 6, 12)
+    top, bot = (30, 30, 33), (6, 6, 7)          # charcoal to near-black
     grad = Image.linear_gradient("L").resize((W, H))
     img = Image.composite(Image.new("RGB", (W, H), bot), Image.new("RGB", (W, H), top), grad).convert("RGBA")
 
@@ -608,9 +672,8 @@ def make_background():
         layer.putalpha(mask)
         return layer
 
-    img = Image.alpha_composite(img, glow(W // 2, 260, 1100, 900, (60, 105, 170), 150))
-    img = Image.alpha_composite(img, glow(1150, 2500, 900, 700, (40, 70, 120), 90))
-    img = Image.alpha_composite(img, glow(120, 1500, 700, 900, (30, 60, 100), 60))
+    img = Image.alpha_composite(img, glow(W // 2, 260, 1100, 900, (90, 90, 96), 90))
+    img = Image.alpha_composite(img, glow(1150, 2500, 900, 700, (60, 60, 64), 50))
 
     # stadium-light streaks fanning down from the top-left corner
     rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -619,7 +682,7 @@ def make_background():
     for i in range(9):
         ang = math.radians(28 + i * 6.5 + random.uniform(-1.5, 1.5))
         x2, y2 = -200 + math.cos(ang) * 4200, -300 + math.sin(ang) * 4200
-        rd.line([(-200, -300), (x2, y2)], fill=(170, 200, 255, random.randint(14, 26)),
+        rd.line([(-200, -300), (x2, y2)], fill=(220, 220, 225, random.randint(6, 12)),
                 width=random.randint(40, 110))
     img = Image.alpha_composite(img, rays.filter(ImageFilter.GaussianBlur(40)))
 
@@ -691,7 +754,7 @@ def opp_label(g):
 GRID_BACK = 1      # grid shows this many days back (yesterday's results), then today and ahead
 
 # Short labels for the grid rows; the logo already says which school/team it is.
-GRID_SHORT = {"DET-NHL": "WINGS", "MIN-NHL": "WILD", "DET-NBA": "PISTONS", "MICH-HKY": "MICH",
+GRID_SHORT = {"DET-NHL": "WINGS", "MIN-NHL": "WILD", "GR-AHL": "GRIFFINS", "DET-NBA": "PISTONS", "MICH-HKY": "MICH",
               "WMU-HKY": "WMU", "MICH-BB": "MICH", "MICH-WBB": "MICH", "MIN-NBA": "WOLVES"}
 SUB_SHORT = {"HOCKEY": "HKY", "HOOPS": "HOOPS"}
 
@@ -726,6 +789,8 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     card_gap = 12
     day_h, row_gap = 78, 10
     avail = band_bot - band_top
+    if not cards:
+        SEC = 0
     used = HDR + FOOT + (len(cards) * (card_h + card_gap) - card_gap if cards else 0)
     row_h = 0
     if rows:
@@ -735,7 +800,11 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     y = band_top + max(0, (avail - total) // 2)
 
     # ---- header
-    title = f"WEEK OF {MON[ws.month]} {ws.day} – " + (f"{we.day}" if we.month == ws.month else f"{MON[we.month]} {we.day}")
+    if cards:
+        title = f"WEEK OF {MON[ws.month]} {ws.day} – " + (f"{we.day}" if we.month == ws.month else f"{MON[we.month]} {we.day}")
+    else:
+        a, b = grid_window(today)
+        title = f"{MON[a.month]} {a.day} – " + (f"{b.day}" if b.month == a.month else f"{MON[b.month]} {b.day}")
     text_at(d, W // 2, y + 6, title, font(MONO, 34), WHITE + (235,), "c")
     tw_, _ = tsize(d, title, font(MONO, 34))
     for side in (-1, 1):
@@ -808,7 +877,7 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     if rows:
         y += SEC - card_gap
         k = row_h / 160                                # 1.0 at full size
-        label_w = 330
+        label_w = 360
         cw = (X1 - X0 - label_w) / 7
         strip_top = y
         strip_bot = y + day_h + len(rows) * (row_h + row_gap) - row_gap
@@ -825,26 +894,28 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
         y += day_h
 
         f_rn = font(BIG, int(46 * min(max(k, 0.8), 1.25)))
-        f_sub = font(MONOR, int(22 * max(k, 0.85)))
-        f_cell = font(MONO, int(28 * max(k, 0.8)))
-        f_cell_sm = font(MONO, int(22 * max(k, 0.8)))
-        cell_logo = int(70 * k)
+        f_sub = font(MONOR, int(22 * min(max(k, 0.85), 1.2)))
+        f_cell = font(MONO, int(28 * min(max(k, 0.8), 1.3)))
+        f_cell_sm = font(MONO, int(22 * min(max(k, 0.8), 1.3)))
+        cell_logo = min(int(70 * k), int(cw - 30))
         for t, info in rows:
             h = row_h
-            d.rounded_rectangle([X0, y, X1, y + h], radius=18, fill=(10, 16, 30, 140), outline=(255, 255, 255, 22), width=2)
+            d.rounded_rectangle([X0, y, X1, y + h], radius=18, fill=PANEL + (235,), outline=(255, 255, 255, 34), width=2)
             d.rounded_rectangle([X0, y + 12, X0 + 8, y + h - 12], radius=4, fill=t["color"] + (255,))
             lk, lu = info["logo"]
-            lb = int(84 * min(k, 1.05))                   # team logo: don't let it swallow the stripe
-            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 62, y + h // 2, lb, t["color"])
-            tx = X0 + 62 + lb // 2 + 14
+            lb = int(84 * min(k, 1.35))                   # team logo, kept clear of the stripe
+            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 22 + lb // 2, y + h // 2, lb, t["color"])
+            tx = X0 + 22 + lb + 16
             name_h = tsize(d, "M", f_rn)[1]
             room = X0 + label_w - tx - 12                 # never run into yesterday's column
             name = GRID_SHORT.get(t["key"], t["name"])
-            text_at(d, tx, y + int(h * 0.20), name, fit_font(d, name, BIG, f_rn.lsize, room), WHITE + (255,))
+            fn = fit_font(d, name, BIG, f_rn.lsize, room)
+            nh = tsize(d, "M", fn)[1][3]
+            text_at(d, tx, y + h // 2 - nh - 6, name, fn, WHITE + (255,))
             sub = " · ".join(v for v in (SUB_SHORT.get(t.get("sub"), t.get("sub")),
                                           f"#{info['rank']}" if info.get("rank") else None,
                                           info.get("record")) if v)
-            text_at(d, tx, y + int(h * 0.58), sub, fit_font(d, sub, MONOR, f_sub.lsize, room), DIM + (255,))
+            text_at(d, tx, y + h // 2 + 10, sub, fit_font(d, sub, MONOR, f_sub.lsize, room), DIM + (255,))
 
             byday = {}
             for g in info["games"]:
@@ -856,7 +927,7 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
                 if g["home"]:
                     d.rounded_rectangle(box, radius=14, fill=t["color"] + (62,), outline=t["color"] + (160,), width=2)
                 else:
-                    d.rounded_rectangle(box, radius=14, fill=(255, 255, 255, 8), outline=(255, 255, 255, 60), width=2)
+                    d.rounded_rectangle(box, radius=14, fill=(255, 255, 255, 10), outline=(255, 255, 255, 72), width=2)
                 cx = c0 + cw / 2
                 logo_or_badge(layer, d, g["logo_key"], g["logo_url"], g["opp"], cx, y + int(h * 0.38), cell_logo)
                 if g["final"]:
@@ -937,7 +1008,7 @@ def main():
     out = os.path.join(OUTDIR, "lookahead.png")
     # Full-height layout (status bar to dock). Ty uses it as his home screen; on the
     # Lock Screen the clock overlaps the top of it, which he chose to accept.
-    build(cards, rows, today, mock, band=HOME_BAND, card_h=140, row_max=240).save(out)
+    build(cards, rows, today, mock, band=HOME_BAND, card_h=140, row_max=300).save(out)
     if not mock:
         with open(os.path.join(OUTDIR, "lookahead-status.txt"), "w") as fh:
             fh.write(f"date {today}  (feeds as of this render)\n" + "\n".join(status) + "\n")
