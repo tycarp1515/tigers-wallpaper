@@ -930,7 +930,7 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
                     txt, fill = f"{r} {g['us']}-{g['them']}", col
                 else:
                     txt, fill = ("TBD" if g["tbd"] else clock(g["dt"], short=True)), WHITE
-                fc = f_cell if tsize(d, txt, f_cell)[0] < cw - 16 else f_cell_sm
+                fc = fit_font(d, txt, MONO, f_cell.lsize, cw - 22)   # long scores (124-122) shrink to fit
                 text_at(d, cx, y + int(h * 0.70), txt, fc, fill + (255,), "c")
             y += h + row_gap
         y -= row_gap
