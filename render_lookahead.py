@@ -47,7 +47,7 @@ X0, X1 = 58, 1232
 
 WHITE = (255, 255, 255)
 DIM   = (165, 165, 172)
-PANEL = (24, 24, 27)          # solid row panels (were see-through navy)
+PANEL = (20, 22, 30)          # what sits behind logos (for the dark-logo halo test)
 GOLD  = (242, 193, 78)
 WINC  = (120, 222, 150)
 LOSSC = (240, 125, 112)
@@ -94,6 +94,20 @@ def wl(games, ties=False):
     l = sum(g["us"] < g["them"] for g in fin)
     t = sum(g["us"] == g["them"] for g in fin)
     return f"{w}-{l}-{t}" if (ties and t) else f"{w}-{l}"
+
+
+def ordinal(n):
+    n = int(n)
+    suf = "TH" if 10 <= n % 100 <= 20 else {1: "ST", 2: "ND", 3: "RD"}.get(n % 10, "TH")
+    return f"{n}{suf}"
+
+
+def tidy_standing(text):
+    """'2nd in Central Division' -> '2ND CENTRAL'; '1st in Big Ten' -> '1ST BIG TEN'."""
+    if not text:
+        return None
+    t = str(text).replace(" in ", " ").replace(" Division", "").replace(" Conference", "")
+    return t.upper().strip()
 
 
 def get_json(url, **params):
@@ -299,16 +313,20 @@ def fetch_nhl(t, today):
                           me.get("score") if final else None, op.get("score") if final else None, final,
                           tv=nat[0] if nat else None, reg=g.get("gameType") == 2,
                           ot=(g.get("gameOutcome") or {}).get("lastPeriodType") in ("OT", "SO")))
-    record = ""
+    record, standing = "", None
     try:
         if _nhl_standings is None:
             _nhl_standings = get_json("https://api-web.nhle.com/v1/standings/now").get("standings", [])
         for s in _nhl_standings:
             if (s.get("teamAbbrev") or {}).get("default") == code:
                 record = f"{s.get('wins', 0)}-{s.get('losses', 0)}-{s.get('otLosses', 0)}"
+                div = (s.get("divisionName") or "").upper()
+                if s.get("divisionSequence") and div:
+                    standing = f"{ordinal(s['divisionSequence'])} {div}"
     except Exception as e:
         print(f"  ! NHL standings: {e}", file=sys.stderr)
-    return dict(record=record, rank=None, logo=(f"nhl-{code}", espn_logo(f"nhl/500/{code.lower()}")), games=games)
+    return dict(record=record, rank=None, standing=standing,
+                logo=(f"nhl-{code}", espn_logo(f"nhl/500/{code.lower()}")), games=games)
 
 
 # ------------------------------------------------------------------- NBA
@@ -396,9 +414,11 @@ def fetch_espn_college(t, today, sport, pro=None, **params):
         games[-1]["raw"] = ev.get("date")
     if pro:
         own = (f"{pro}-{t['code']}", espn_logo(f"{pro}/500/{t['code'].lower()}"))
-        return dict(record=wl(games), rank=None, logo=own, games=games)
+        return dict(record=wl(games), rank=None, logo=own, games=games,
+                    standing=tidy_standing((d.get("team") or {}).get("standingSummary")))
     record = (d.get("team") or {}).get("recordSummary") or wl(games)
-    return dict(record=record, rank=rank, logo=(f"ncaa-{t['espn']}", espn_logo(f"ncaa/500/{t['espn']}")), games=games)
+    return dict(record=record, rank=rank, logo=(f"ncaa-{t['espn']}", espn_logo(f"ncaa/500/{t['espn']}")), games=games,
+                standing=tidy_standing((d.get("team") or {}).get("standingSummary")))
 
 
 AHL_KEY = "50c2cd9b5e18e390"          # public key the AHL's own site uses for its feed
@@ -457,7 +477,28 @@ def fetch_ahl(t, today):
     w = sum(1 for g in games if g["final"] and g["us"] > g["them"])
     l = sum(1 for g in games if g["final"] and g["us"] < g["them"] and not g["ot"])
     otl = sum(1 for g in games if g["final"] and g["us"] < g["them"] and g["ot"])
-    return dict(record=f"{w}-{l}-{otl}", rank=None, logo=(f"ahl-{tid}", logos.get(tid, AHL_LOGO.format(tid))), games=games)
+    standing = None
+    try:
+        r = requests.get(AHL_FEED.replace("/feed/", "/feed/index.php"), headers=UA, timeout=45, params=dict(
+            feed="statviewfeed", view="teams", groupTeamsBy="division", context="overall", site_id=0,
+            season=sid, special="false", key=AHL_KEY, client_code="ahl", league_id=4, lang="en"))
+        r.raise_for_status()
+        txt = r.text.strip()
+        if txt.startswith("(") and txt.endswith(")"):
+            txt = txt[1:-1]
+        blob = json.loads(txt)
+        for grp in (blob if isinstance(blob, list) else [blob]):
+            for sec in grp.get("sections", []):
+                rows_ = [x.get("row", x) for x in sec.get("data", [])]
+                for i, row in enumerate(rows_):
+                    if str(row.get("team_code", "")).upper() == t["code"] or "grand rapids" in str(row.get("name", "")).lower():
+                        title = str(sec.get("title") or "").replace(" Division", "").upper()
+                        place = row.get("rank") or i + 1
+                        standing = f"{ordinal(place)} {title}".strip()
+    except Exception as e:
+        print(f"  ! AHL standings: {e}", file=sys.stderr)
+    return dict(record=f"{w}-{l}-{otl}", rank=None, standing=standing,
+                logo=(f"ahl-{tid}", logos.get(tid, AHL_LOGO.format(tid))), games=games)
 
 
 FETCH = {
@@ -496,18 +537,18 @@ def mock_data(today):
             G(at(-2, 15, 30), True, "MICHIGAN", 20, 14), G(at(5, 15, 30), False, "IOWA", tv="BTN", rank=18)]),
         "WMU-CFB":  dict(record="3-2 (1-0)", rank=None, logo=L("WMU"), games=[
             G(at(-2, 15, 30), True, "BALL STATE", 31, 17), G(at(5, 15, 30), False, "TOLEDO", tv="ESPN+")]),
-        "DET-NHL":  dict(record="1-0-0", rank=None, logo=L("DET"), games=[
+        "DET-NHL":  dict(record="1-0-0", rank=None, standing="2ND ATLANTIC", logo=L("DET"), games=[
             G(at(1, 19), True, "MTL", 4, 2), G(at(3, 19), False, "TOR"), G(at(5, 19), True, "BOS"),
             G(at(6, 17), False, "NYR")]),
-        "GR-AHL":   dict(record="12-6-2", rank=None, logo=L("GR"), games=[
+        "GR-AHL":   dict(record="12-6-2", rank=None, standing="1ST CENTRAL", logo=L("GR"), games=[
             G(at(1, 19), True, "TEX", 3, 2), G(at(4, 19), False, "CHI"), G(at(5, 19), True, "MIL")]),
-        "DET-NBA":  dict(record="0-0", rank=None, logo=L("DET"), games=[
+        "DET-NBA":  dict(record="0-0", rank=None, standing="1ST CENTRAL", logo=L("DET"), games=[
             G(at(2, 19), True, "CHI"), G(at(4, 19, 30), False, "NYK")]),
-        "MICH-HKY": dict(record="2-0-0", rank=4, logo=L("MICH"), games=[
+        "MICH-HKY": dict(record="2-0-0", rank=4, standing="3RD BIG TEN", logo=L("MICH"), games=[
             G(at(4, 19), True, "BC"), G(at(5, 19), True, "BC")]),
         "MINN-HKY": dict(record="1-1-0", rank=9, logo=L("MINN"), games=[
             G(at(4, 20), False, "UND"), G(at(5, 19), False, "UND")]),
-        "WMU-HKY":  dict(record="2-0-0", rank=2, logo=L("WMU"), games=[
+        "WMU-HKY":  dict(record="2-0-0", rank=2, standing="1ST NCHC", logo=L("WMU"), games=[
             G(at(4, 19), True, "NMU", ), G(at(5, 18), True, "NMU")]),
     }
 
@@ -649,10 +690,25 @@ def logo_or_badge(layer, d, key, url, label, cx, cy, box, color=(62, 62, 68)):
 
 
 # ------------------------------------------------------------ background
+def team_wash(layer, box, color, radius=24):
+    """Row background in the team's colour, fading in across the row. Bright colours
+    (Michigan maize) are toned down so they don't overpower the text."""
+    x0, y0, x1, y1 = [int(v * RS) for v in box]
+    w, h = x1 - x0, y1 - y0
+    lum = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]
+    amax = 0.42 * min(1.0, 120 / max(lum, 1))
+    a = Image.linear_gradient("L").rotate(90, expand=True).resize((w, h)).point(lambda v: int((255 - v) * amax))   # strongest at the logo, fading right
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w - 1, h - 1], radius=int(radius * RS), fill=255)
+    wash = Image.new("RGBA", (w, h), color + (0,))
+    wash.putalpha(Image.composite(a, Image.new("L", (w, h), 0), m))
+    layer.alpha_composite(wash, (x0, y0))
+
+
 def make_background():
     """Team-neutral night backdrop: deep navy fade, two cool light pools, faint
     stadium-light streaks, pinstripes and grain. Generated, so nothing to license."""
-    top, bot = (30, 30, 33), (6, 6, 7)          # charcoal to near-black
+    top, bot = (16, 18, 26), (6, 7, 10)         # deep ink to near-black
     grad = Image.linear_gradient("L").resize((W, H))
     img = Image.composite(Image.new("RGB", (W, H), bot), Image.new("RGB", (W, H), top), grad).convert("RGBA")
 
@@ -667,8 +723,7 @@ def make_background():
         layer.putalpha(mask)
         return layer
 
-    img = Image.alpha_composite(img, glow(W // 2, 260, 1100, 900, (90, 90, 96), 90))
-    img = Image.alpha_composite(img, glow(1150, 2500, 900, 700, (60, 60, 64), 50))
+    img = Image.alpha_composite(img, glow(W // 2, 280, 1100, 900, (60, 64, 90), 60))
 
     # stadium-light streaks fanning down from the top-left corner
     rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -780,9 +835,9 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     we = ws + dt.timedelta(days=6)
 
     # ---- sizing: football cards are fixed and compact; the nightly grid gets the rest
-    HDR, SEC, FOOT = 92, 40, 58
+    HDR, SEC, FOOT = 96, 40, 58
     card_gap = 12
-    day_h, row_gap = 78, 10
+    day_h, row_gap = 96, 14
     avail = band_bot - band_top
     if not cards:
         SEC = 0
@@ -800,11 +855,7 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     else:
         a, b = grid_window(today)
         title = f"{MON[a.month]} {a.day} – " + (f"{b.day}" if b.month == a.month else f"{MON[b.month]} {b.day}")
-    text_at(d, W // 2, y + 6, title, font(MONO, 34), WHITE + (235,), "c")
-    tw_, _ = tsize(d, title, font(MONO, 34))
-    for side in (-1, 1):
-        x_in, x_out = W // 2 + side * (tw_ // 2 + 28), W // 2 + side * (tw_ // 2 + 190)
-        d.line([(min(x_in, x_out), y + 27), (max(x_in, x_out), y + 27)], fill=(255, 255, 255, 60), width=2)
+    text_at(d, W // 2, y, title, font(BIG, 64), (235, 238, 244, 255), "c")
     y += HDR
 
     # ---- football cards (compact)
@@ -868,81 +919,65 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
             text_at(d, rx, cy0 + 10, "SEASON OVER", f_when, DIM + (255,), "r")
         y += h + card_gap
 
-    # ---- nightly grid (bigger; scales with however many rows this week has)
+    # ---- nightly grid: design C (team-colour rows, no boxes around games)
     if rows:
         y += SEC - card_gap
-        k = row_h / 160                                # 1.0 at full size
-        label_w = 360
+        label_w = 330
         cw = (X1 - X0 - label_w) / 7
-        strip_top = y
-        strip_bot = y + day_h + len(rows) * (row_h + row_gap) - row_gap
         gs, ge = grid_window(today)
         ti = (today - gs).days
-        tx0 = int(X0 + label_w + ti * cw)
-        f_dow, f_day = font(MONO, 22), font(BIG, 42)
+        f_dow, f_day = font(MONO, 22), font(BIG, 48)
         for i in range(7):
             dd = gs + dt.timedelta(days=i)
             cx = X0 + label_w + i * cw + cw / 2
-            dow = DOW[dd.weekday()]
-            text_at(d, cx, y + 2, dow, f_dow, (GOLD if i == ti else DIM) + (255,), "c")
-            text_at(d, cx, y + 28, str(dd.day), f_day, (GOLD if i == ti else WHITE) + (255,), "c")
+            text_at(d, cx, y + 4, DOW[dd.weekday()], f_dow, (GOLD if i == ti else (150, 155, 170)) + (255,), "c")
+            text_at(d, cx, y + 34, str(dd.day), f_day, (GOLD if i == ti else (240, 242, 246)) + (255,), "c")
         y += day_h
 
-        f_rn = font(BIG, int(46 * min(max(k, 0.8), 1.25)))
-        f_sub = font(MONOR, int(22 * min(max(k, 0.85), 1.2)))
-        f_cell = font(MONO, int(28 * min(max(k, 0.8), 1.3)))
-        f_cell_sm = font(MONO, int(22 * min(max(k, 0.8), 1.3)))
-        cell_logo = min(int(70 * k), int(cw - 30))
+        f_rec, f_std, f_at = font(MONOR, 24), font(MONOR, 20), font(MONO, 20)
         for t, info in rows:
             h = row_h
-            d.rounded_rectangle([X0, y, X1, y + h], radius=18, fill=PANEL + (235,), outline=(255, 255, 255, 34), width=2)
-            d.rounded_rectangle([X0, y + 12, X0 + 8, y + h - 12], radius=4, fill=t["color"] + (255,))
+            top, bot = y, y + h
+            mid = (top + bot) / 2
+            team_wash(layer, [X0, top, X1, bot], t["color"])
+            d.rounded_rectangle([X0, top, X1, bot], radius=24, outline=(255, 255, 255, 22), width=2)
             lk, lu = info["logo"]
-            lb = int(84 * min(k, 1.35))                   # team logo, kept clear of the stripe
-            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 22 + lb // 2, y + h // 2, lb, t["color"])
-            tx = X0 + 22 + lb + 16
-            name_h = tsize(d, "M", f_rn)[1]
-            room = X0 + label_w - tx - 12                 # never run into yesterday's column
+            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 60, mid, 96, t["color"])
             name = GRID_SHORT.get(t["key"], t["name"])
-            fn = fit_font(d, name, BIG, f_rn.lsize, room)
-            nh = tsize(d, "M", fn)[1][3]
-            text_at(d, tx, y + h // 2 - nh - 6, name, fn, WHITE + (255,))
-            sub = " · ".join(v for v in (SUB_SHORT.get(t.get("sub"), t.get("sub")),
-                                          f"#{info['rank']}" if info.get("rank") else None,
-                                          info.get("record")) if v)
-            text_at(d, tx, y + h // 2 + 10, sub, fit_font(d, sub, MONOR, f_sub.lsize, room), DIM + (255,))
+            room = label_w - 134
+            rec = " · ".join(v for v in (f"#{info['rank']}" if info.get("rank") else None, info.get("record")) if v)
+            std = info.get("standing")
+            lines_h = 54 + 12 + 26 + (8 + 22 if std else 0)
+            ly = mid - lines_h / 2
+            text_at(d, X0 + 122, ly, name, fit_font(d, name, BIG, 54, room), (250, 250, 252, 255))
+            text_at(d, X0 + 124, ly + 66, rec, fit_font(d, rec, MONOR, 24, room), (210, 212, 220, 255))
+            if std:
+                text_at(d, X0 + 124, ly + 100, std, fit_font(d, std, MONOR, 20, room), GOLD + (230,))
 
             byday = {}
             for g in info["games"]:
                 if gs <= g["dt"].date() <= ge:
                     byday.setdefault((g["dt"].date() - gs).days, g)
             for i, g in byday.items():
-                c0 = X0 + label_w + i * cw
-                box = [int(c0) + 6, y + 7, int(c0 + cw) - 6, y + h - 7]
-                if g["home"]:
-                    d.rounded_rectangle(box, radius=14, fill=t["color"] + (62,), outline=t["color"] + (160,), width=2)
-                else:
-                    d.rounded_rectangle(box, radius=14, fill=(255, 255, 255, 10), outline=(255, 255, 255, 72), width=2)
-                cx = c0 + cw / 2
-                logo_or_badge(layer, d, g["logo_key"], g["logo_url"], g["opp"], cx, y + int(h * 0.38), cell_logo)
+                cx = X0 + label_w + i * cw + cw / 2
+                if i == ti:
+                    d.rounded_rectangle([cx - cw / 2 + 6, top + 8, cx + cw / 2 - 6, bot - 8], radius=16,
+                                        outline=GOLD + (220,), width=3)
+                logo_or_badge(layer, d, g["logo_key"], g["logo_url"], g["opp"], cx, mid - 24, min(68, int(cw - 30)))
                 if g["final"]:
                     r, col = result(g)
                     txt, fill = f"{r} {g['us']}-{g['them']}", col
                 else:
-                    txt, fill = ("TBD" if g["tbd"] else clock(g["dt"], short=True)), WHITE
-                fc = fit_font(d, txt, MONO, f_cell.lsize, cw - 22)   # long scores (124-122) shrink to fit
-                text_at(d, cx, y + int(h * 0.70), txt, fc, fill + (255,), "c")
+                    txt, fill = ("TBD" if g["tbd"] else clock(g["dt"], short=True)), (245, 246, 250)
+                text_at(d, cx, mid + 30, txt, fit_font(d, txt, MONO, 28, cw - 14), fill + (255,), "c")
+                if not g["home"]:
+                    text_at(d, cx - cw / 2 + 12, top + 14, "@", f_at, (200, 200, 210, 200))
             y += h + row_gap
         y -= row_gap
-        # today's column, drawn last so it sits over the rows
-        hl = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
-        SDraw(hl).rounded_rectangle([tx0 + 2, strip_top - 8, int(tx0 + cw) - 2, strip_bot + 8],
-                                             radius=16, fill=(255, 255, 255, 14), outline=GOLD + (150,), width=2)
-        layer.alpha_composite(hl)
 
     # ---- footer
     stamp = f"{DOW[today.weekday()]} {today.month}/{today.day}"   # date only: a minute stamp made every run a new commit
-    foot_txt = "TINTED = HOME   ·   ALL TIMES ET   ·   " + ("SAMPLE DATA" if mock else f"UPDATED {stamp}")
+    foot_txt = "@ = AWAY   ·   GOLD = TODAY   ·   ALL TIMES ET   ·   " + ("SAMPLE DATA" if mock else f"UPDATED {stamp}")
     text_at(d, W // 2, y + 24, foot_txt, font(MONOR, 20), (255, 255, 255, 120), "c")
 
     if ZOOM_COMP > 1:
@@ -988,7 +1023,8 @@ def main():
                     if not g["final"] and g["dt"].date() >= today), None)
         nx = (f"  next {nxt['dt']:%a %m/%d %I:%M%p} {'@' if not nxt['home'] else 'vs'} {nxt['opp']}"
               f"{' TBD' if nxt['tbd'] else ''}{' raw=' + nxt['raw'] if nxt.get('raw') else ''}") if nxt else ""
-        status.append(f"{t['key']:9} ok      {len(info['games']):3} games  {info.get('record', '')}{nx}")
+        st = f"  [{info['standing']}]" if info.get("standing") else "  [no standing]"
+        status.append(f"{t['key']:9} ok      {len(info['games']):3} games  {info.get('record', '')}{st}{nx}")
 
     cards = [(t, i) for t, i in data if t["kind"] == "card" and active(i, today)]
     gs, ge = grid_window(today)
