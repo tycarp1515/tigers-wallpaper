@@ -47,8 +47,8 @@ X0, X1 = 58, 1232
 
 WHITE = (255, 255, 255)
 DIM   = (165, 165, 172)
-ICE = (110, 225, 235)         # accent: today, standings
-PANEL = (24, 44, 52)          # what sits behind logos (for the dark-logo halo test)
+ICE = (120, 200, 255)         # accent: today, standings (design A sky blue)
+PANEL = (20, 26, 36)          # what sits behind logos (for the dark-logo halo test)
 GOLD  = (242, 193, 78)
 WINC  = (120, 222, 150)
 LOSSC = (240, 125, 112)
@@ -660,19 +660,21 @@ def mean_rgb(im):
 
 
 def paste_logo(layer, im, cx, cy, box, bg=PANEL):
-    """Centered logo; dark marks (Vikings purple, Penn State navy) get a soft light halo."""
+    """Centered logo; dark marks (Iowa green, Milwaukee navy) get a thin crisp light outline
+    so they read on the dark background. (A blurred glow here made them look out of focus.)"""
     lg = fit(im, box * RS)
+    rgb = lg.convert("RGB").filter(ImageFilter.UnsharpMask(radius=1, percent=70, threshold=2))
+    lg = Image.merge("RGBA", (*rgb.split(), lg.getchannel("A")))
     x, y = int(cx * RS - lg.width / 2), int(cy * RS - lg.height / 2)
     r, g, b = mean_rgb(lg)
     if math.dist((r, g, b), bg) < 95:
-        pad = int(12 * RS)
-        halo = Image.new("RGBA", (lg.width + pad * 2, lg.height + pad * 2), (0, 0, 0, 0))
-        shape = Image.new("RGBA", lg.size, (235, 240, 250, 0))
-        shape.putalpha(lg.getchannel("A"))
-        halo.alpha_composite(shape, (pad, pad))
-        halo = halo.filter(ImageFilter.GaussianBlur(8 * RS))
-        layer.alpha_composite(halo, (x - pad, y - pad))
-        layer.alpha_composite(halo, (x - pad, y - pad))
+        pad = 4
+        a = Image.new("L", (lg.width + pad * 2, lg.height + pad * 2), 0)
+        a.paste(lg.getchannel("A").point(lambda v: 255 if v > 90 else 0), (pad, pad))
+        a = a.filter(ImageFilter.MaxFilter(5)).point(lambda v: int(v * 0.85))
+        ring = Image.new("RGBA", a.size, (232, 238, 248, 0))
+        ring.putalpha(a)
+        layer.alpha_composite(ring, (x - pad, y - pad))
     layer.alpha_composite(lg, (x, y))
 
 
@@ -711,47 +713,16 @@ def team_wash(layer, box, color, radius=24):
 def make_background():
     """Team-neutral night backdrop: deep navy fade, two cool light pools, faint
     stadium-light streaks, pinstripes and grain. Generated, so nothing to license."""
-    top, bot = (18, 38, 46), (6, 13, 17)        # deep ice blue to near-black
+    top, bot = (27, 35, 48), (10, 13, 19)       # slate to near-black (design A)
     grad = Image.linear_gradient("L").resize((W, H))
     img = Image.composite(Image.new("RGB", (W, H), bot), Image.new("RGB", (W, H), top), grad).convert("RGBA")
-
-    def glow(cx, cy, rx, ry, rgb, alpha):
-        g = Image.radial_gradient("L").resize((rx * 2, ry * 2))
-        # PIL's radial gradient hits 181 at the edge midpoints, so fade to 0 by 178
-        # (smoothstep) or the pool leaves a hard line where its box ends.
-        g = g.point(lambda v: int(alpha * (lambda u: u * u * (3 - 2 * u))(max(0.0, 1 - v / 178))))
-        layer = Image.new("RGBA", (W, H), rgb + (0,))
-        mask = Image.new("L", (W, H), 0)
-        mask.paste(g, (cx - rx, cy - ry))          # paste handles off-canvas offsets cleanly
-        layer.putalpha(mask)
-        return layer
-
-    img = Image.alpha_composite(img, glow(W // 2, 250, 1150, 900, (60, 140, 160), 60))
-
-    # stadium-light streaks fanning down from the top-left corner
-    rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(rays)
-    random.seed(7)
-    for i in range(9):
-        ang = math.radians(28 + i * 6.5 + random.uniform(-1.5, 1.5))
-        x2, y2 = -200 + math.cos(ang) * 4200, -300 + math.sin(ang) * 4200
-        rd.line([(-200, -300), (x2, y2)], fill=(220, 220, 225, random.randint(6, 12)),
-                width=random.randint(40, 110))
-    img = Image.alpha_composite(img, rays.filter(ImageFilter.GaussianBlur(40)))
-
-    # fine diagonal pinstripes
-    pin = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    pd = ImageDraw.Draw(pin)
-    for k in range(-H, W, 16):
-        pd.line([(k, 0), (k + H, H)], fill=(255, 255, 255, 7), width=1)
-    img = Image.alpha_composite(img, pin)
-
-    # vignette
-    vig = Image.radial_gradient("L").resize((int(W * 1.6), int(H * 1.25)))
-    vig = vig.crop(((vig.width - W) // 2, (vig.height - H) // 2,
-                    (vig.width - W) // 2 + W, (vig.height - H) // 2 + H))
-    vig = vig.point(lambda v: int(max(0, v - 120) * 1.3))
-    img = Image.alpha_composite(img, Image.merge("RGBA", (*[Image.new("L", (W, H), 0)] * 3, vig)))
+    r = 1100
+    g = Image.radial_gradient("L").resize((r * 2, r * 2)).point(lambda v: int(70 * max(0, 1 - v / 178) ** 2))
+    m = Image.new("L", (W, H), 0)
+    m.paste(g, (W // 2 - r, 300 - r))
+    lay = Image.new("RGBA", (W, H), (70, 95, 130, 0))
+    lay.putalpha(m)
+    img = Image.alpha_composite(img, lay)
 
     # grain
     # (no film grain: it made every render a ~3.3 MB PNG; without it ~0.5 MB)
@@ -838,9 +809,9 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     we = ws + dt.timedelta(days=6)
 
     # ---- sizing: football cards are fixed and compact; the nightly grid gets the rest
-    HDR, SEC, FOOT = 150, 40, 58
+    HDR, SEC, FOOT = 96, 40, 70
     card_gap = 12
-    day_h, row_gap = 0, 16
+    day_h, row_gap = 96, 0
     avail = band_bot - band_top
     if not cards:
         SEC = 0
@@ -858,11 +829,7 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
     else:
         a, b = grid_window(today)
         title = f"{MON[a.month]} {a.day} – " + (f"{b.day}" if b.month == a.month else f"{MON[b.month]} {b.day}")
-    if cards:
-        text_at(d, W // 2, y, title, font(BIG, 64), (235, 238, 244, 255), "c")
-    else:
-        text_at(d, W // 2, y, "THIS WEEK", font(BIG, 64), (236, 246, 248, 255), "c")
-        text_at(d, W // 2, y + 76, f"{DOW[today.weekday()]} · {MON[today.month]} {today.day}", font(MONO, 24), ICE + (255,), "c")
+    text_at(d, W // 2, y, title, font(BIG, 64), (235, 238, 244, 255), "c")
     y += HDR
 
     # ---- football cards (compact)
@@ -926,62 +893,63 @@ def build(cards, rows, today, mock=False, band=None, card_h=116, row_max=172):
             text_at(d, rx, cy0 + 10, "SEASON OVER", f_when, DIM + (255,), "r")
         y += h + card_gap
 
-    # ---- design B: one row per team, a chip for each game (last result + what's next)
+    # ---- design A: clean grid, today's column lit, team-colour bar under home games
     if rows:
         y += SEC - card_gap
+        label_w = 330
+        cw = (X1 - X0 - label_w) / 7
         gs, ge = grid_window(today)
-        label_w, cg = 340, 12
-        cx0 = X0 + label_w
-        chip_w = (X1 - 14 - cx0 - 3 * cg) / 4
-        SUB = (150, 185, 192)
-        for t, info in rows:
+        ti = (today - gs).days
+        rows_bot = y + day_h + len(rows) * row_h
+        bx = X0 + label_w + ti * cw
+        d.rounded_rectangle([bx + 4, y - 6, bx + cw - 4, rows_bot], radius=22, fill=(255, 255, 255, 16))
+        for i in range(7):
+            dd = gs + dt.timedelta(days=i)
+            cx = X0 + label_w + i * cw + cw / 2
+            text_at(d, cx, y + 4, DOW[dd.weekday()], font(MONO, 22), (ICE if i == ti else (150, 160, 175)) + (255,), "c")
+            text_at(d, cx, y + 36, str(dd.day), font(BIG, 48), (ICE if i == ti else (240, 242, 246)) + (255,), "c")
+        y += day_h
+
+        SUB = (150, 160, 175)
+        for r_i, (t, info) in enumerate(rows):
             h = row_h
-            top, bot = y, y + h
-            mid = (top + bot) / 2
-            d.rounded_rectangle([X0, top, X1, bot], radius=26, fill=(255, 255, 255, 14))
+            top = y
+            mid = top + h / 2
+            if r_i:
+                d.line([(X0, top), (X1, top)], fill=(255, 255, 255, 26), width=2)
             lk, lu = info["logo"]
-            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 64, mid, 92, t["color"])
+            logo_or_badge(layer, d, lk, lu, t["name"][:4], X0 + 52, mid, 92, t["color"])
             name = GRID_SHORT.get(t["key"], t["name"])
-            room = label_w - 140
+            room = label_w - 120
             rec = " · ".join(v for v in (f"#{info['rank']}" if info.get("rank") else None, info.get("record")) if v)
             std = info.get("standing")
-            lines_h = 52 + 12 + 26 + (8 + 22 if std else 0)
+            lines_h = 54 + 12 + 26 + (8 + 22 if std else 0)
             ly = mid - lines_h / 2
-            text_at(d, X0 + 126, ly, name, fit_font(d, name, BIG, 52, room), (245, 250, 252, 255))
-            text_at(d, X0 + 128, ly + 64, rec, fit_font(d, rec, MONOR, 24, room), SUB + (255,))
+            text_at(d, X0 + 112, ly, name, fit_font(d, name, BIG, 54, room), (245, 247, 250, 255))
+            text_at(d, X0 + 114, ly + 66, rec, fit_font(d, rec, MONOR, 24, room), SUB + (255,))
             if std:
-                text_at(d, X0 + 128, ly + 98, std, fit_font(d, std, MONOR, 20, room), ICE + (230,))
+                text_at(d, X0 + 114, ly + 100, std, fit_font(d, std, MONOR, 20, room), ICE + (220,))
 
-            wk = sorted((g for g in info["games"] if gs <= g["dt"].date() <= ge), key=lambda g: g["dt"])
-            done = [g for g in wk if g["final"]]
-            show = done[-1:] + [g for g in wk if not g["final"]]
-            show = show[:4]
-            if not show:
-                text_at(d, cx0 + 16, mid - 14, "NO GAMES THIS WEEK", font(MONOR, 24), SUB + (200,))
-            for j, g in enumerate(show):
-                cx = cx0 + j * (chip_w + cg)
-                gd = g["dt"].date()
-                is_today = gd == today
-                d.rounded_rectangle([cx, top + 14, cx + chip_w, bot - 14], radius=20,
-                                    fill=(255, 255, 255, 26 if is_today else 10),
-                                    outline=(ICE + (200,)) if is_today else None, width=2)
-                lbl = "TODAY" if is_today else f"{DOW[gd.weekday()]} {gd.day}"
-                text_at(d, cx + chip_w / 2, top + 30, lbl, font(MONO, 20), (ICE if is_today else SUB) + (255,), "c")
-                logo_or_badge(layer, d, g["logo_key"], g["logo_url"], g["opp"], cx + chip_w / 2, mid + 2,
-                              min(66, int(h * 0.3)))
+            byday = {}
+            for g in info["games"]:
+                if gs <= g["dt"].date() <= ge:
+                    byday.setdefault((g["dt"].date() - gs).days, g)
+            for i, g in byday.items():
+                cx = X0 + label_w + i * cw + cw / 2
+                logo_or_badge(layer, d, g["logo_key"], g["logo_url"], g["opp"], cx, mid - 26, min(70, int(cw - 30)))
                 if g["final"]:
-                    r, col = result(g)
-                    txt, fill = f"{r} {g['us']}-{g['them']}", col
+                    rr, col = result(g)
+                    txt, fill = f"{rr} {g['us']}-{g['them']}", col
                 else:
-                    tm = "TBD" if g["tbd"] else clock(g["dt"], short=True)
-                    txt, fill = f"{'vs' if g['home'] else '@'} {tm}", (236, 246, 248)
-                text_at(d, cx + chip_w / 2, bot - 58, txt, fit_font(d, txt, MONO, 26, chip_w - 16), fill + (255,), "c")
-            y += h + row_gap
-        y -= row_gap
+                    txt, fill = ("TBD" if g["tbd"] else clock(g["dt"], short=True)), (240, 242, 246)
+                text_at(d, cx, mid + 30, txt, fit_font(d, txt, MONO, 28, cw - 14), fill + (255,), "c")
+                if g["home"]:
+                    d.rounded_rectangle([cx - 18, mid + 70, cx + 18, mid + 76], radius=3, fill=t["color"] + (255,))
+            y += h
 
     # ---- footer
     stamp = f"{DOW[today.weekday()]} {today.month}/{today.day}"   # date only: a minute stamp made every run a new commit
-    foot_txt = "LAST RESULT + NEXT GAMES   ·   ALL TIMES ET   ·   " + ("SAMPLE DATA" if mock else f"UPDATED {stamp}")
+    foot_txt = "BAR = HOME   ·   ALL TIMES ET   ·   " + ("SAMPLE DATA" if mock else f"UPDATED {stamp}")
     text_at(d, W // 2, y + 24, foot_txt, font(MONOR, 20), (255, 255, 255, 120), "c")
 
     if ZOOM_COMP > 1:
