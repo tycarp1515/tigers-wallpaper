@@ -1,8 +1,8 @@
-date 2026-12-13  (feeds as of this render)
+date 2026-12-14  (feeds as of this render)
 DET-NHL   ok       84 games  10-17-5  [8TH ATLANTIC]  next Tue 12/15 07:30PM vs LAK
 MIN-NHL   ok       84 games  22-7-6  [1ST CENTRAL]  next Tue 12/15 08:00PM vs TOR
 GR-AHL    ok       72 games  21-5-3  [1ST CENTRAL]  next Fri 12/18 07:00PM vs MIL
 MICH-HKY  ok       34 games  13-4-0  [no standing]  next Fri 01/08 08:00PM @ MINN raw=2027-01-09T01:00Z
 WMU-HKY   ok       33 games  10-5-2  [no standing]  next Tue 12/29 03:30PM @ MTU raw=2026-12-29T20:30Z
-DET-NBA   ok       82 games  15-8  [1ST CENTRAL]  next Sun 12/13 05:00PM @ IND raw=2026-12-13T22:00Z
+DET-NBA   ok       82 games  15-9  [1ST CENTRAL]  next Mon 12/14 07:00PM vs BKN raw=2026-12-15T00:00Z
 MIN-NBA   ok       82 games  19-7  [1ST NORTHWEST]  next Mon 12/14 09:00PM @ UTAH raw=2026-12-15T02:00Z
