@@ -1,5 +1,5 @@
-date 2026-12-17  (feeds as of this render)
-DET-NHL   ok       84 games  11-17-5  [8TH ATLANTIC]  next Thu 12/17 07:00PM @ WSH
+date 2026-12-18  (feeds as of this render)
+DET-NHL   ok       84 games  12-17-5  [8TH ATLANTIC]  next Fri 12/18 07:00PM @ PHI
 MIN-NHL   ok       84 games  23-7-6  [1ST CENTRAL]  next Fri 12/18 08:00PM vs ANA
 GR-AHL    ok       72 games  21-5-3  [1ST CENTRAL]  next Fri 12/18 07:00PM vs MIL
 MICH-HKY  ok       34 games  13-4-0  [no standing]  next Fri 01/08 08:00PM @ MINN raw=2027-01-09T01:00Z
