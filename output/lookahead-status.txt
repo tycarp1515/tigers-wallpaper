@@ -5,4 +5,4 @@ GR-AHL    ok       72 games  22-7-3  [1ST CENTRAL]  next Sun 12/27 04:00PM @ CHI
 MICH-HKY  ok       34 games  13-4-0  [no standing]  next Fri 01/08 08:00PM @ MINN raw=2027-01-09T01:00Z
 WMU-HKY   ok       33 games  10-5-2  [no standing]  next Tue 12/29 03:30PM @ MTU raw=2026-12-29T20:30Z
 DET-NBA   ok       82 games  16-12  [1ST CENTRAL]  next Tue 12/22 08:00PM @ OKC raw=2026-12-23T01:00Z
-MIN-NBA   ok       82 games  20-9  [1ST NORTHWEST]  next Mon 12/21 08:00PM vs PHX raw=2026-12-22T01:00Z
+MIN-NBA   ok       82 games  20-10  [1ST NORTHWEST]  next Wed 12/23 08:00PM @ MIL raw=2026-12-24T01:00Z
