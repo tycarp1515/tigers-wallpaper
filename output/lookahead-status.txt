@@ -1,4 +1,4 @@
-date 2026-12-24  (feeds as of this render)
+date 2026-12-25  (feeds as of this render)
 DET-NHL   ok       84 games  14-18-5  [7TH ATLANTIC]  next Sat 12/26 07:00PM @ NSH
 MIN-NHL   ok       84 games  24-8-7  [1ST CENTRAL]  next Sat 12/26 07:00PM vs WPG
 GR-AHL    ok       72 games  22-7-3  [1ST CENTRAL]  next Sun 12/27 04:00PM @ CHI
