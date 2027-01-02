@@ -1,8 +1,8 @@
 date 2027-01-01  (feeds as of this render)
 DET-NHL   ok       84 games  15-21-5  [7TH ATLANTIC]  next Sat 01/02 03:30PM vs EDM
-MIN-NHL   ok       84 games  25-9-7  [1ST CENTRAL]  next Fri 01/01 06:00PM @ PIT
+MIN-NHL   ok       84 games  26-9-7  [1ST CENTRAL]  next Sat 01/02 07:00PM vs STL
 GR-AHL    ok       72 games  23-8-3  [1ST CENTRAL]  next Sat 01/02 07:00PM @ MIL
 MICH-HKY  ok       34 games  13-4-0  [no standing]  next Fri 01/08 08:00PM @ MINN raw=2027-01-09T01:00Z
 WMU-HKY   ok       34 games  11-6-2  [no standing]  next Fri 01/08 07:00PM vs DEN raw=2027-01-09T00:00Z
-DET-NBA   ok       82 games  20-13  [1ST CENTRAL]  next Fri 01/01 07:30PM vs ORL raw=2027-01-02T00:30Z
+DET-NBA   ok       82 games  21-13  [1ST CENTRAL]  next Sun 01/03 05:00PM @ DEN raw=2027-01-03T22:00Z
 MIN-NBA   ok       82 games  22-13  [1ST NORTHWEST]  next Sat 01/02 07:00PM @ IND raw=2027-01-03T00:00Z
